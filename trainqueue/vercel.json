@@ -1,0 +1,23 @@
+{
+    "framework": "nextjs",
+    "buildCommand": "prisma generate && next build",
+    "devCommand": "next dev",
+    "installCommand": "npm install",
+    "regions": [
+        "iad1"
+    ],
+    "env": {
+        "DATABASE_URL": "@database_url",
+        "NEXTAUTH_URL": "@nextauth_url",
+        "NEXTAUTH_SECRET": "@nextauth_secret",
+        "NEXT_PUBLIC_PUSHER_KEY": "@pusher_key",
+        "PUSHER_APP_ID": "@pusher_app_id",
+        "PUSHER_SECRET": "@pusher_secret",
+        "NEXT_PUBLIC_PUSHER_CLUSTER": "@pusher_cluster"
+    },
+    "functions": {
+        "api/**/*.ts": {
+            "maxDuration": 30
+        }
+    }
+}

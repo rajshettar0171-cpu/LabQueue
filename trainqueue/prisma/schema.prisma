@@ -1,0 +1,193 @@
+// Prisma schema for TrainQueue
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  ADMIN
+}
+
+enum WorkstationStatus {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+}
+
+enum BookingStatus {
+  QUEUED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum SessionStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id                    String    @id @default(cuid())
+  username              String    @unique
+  email                 String    @unique
+  password              String
+  role                  UserRole  @default(STUDENT)
+  condaVerified         Boolean   @default(false)
+  onboardingCompleted   Boolean   @default(false)
+  lastLoginAt           DateTime?
+  status                String    @default("active")
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  deletedAt             DateTime?
+
+  projects              Project[]
+  bookings              Booking[]
+  trainingSessions      TrainingSession[]
+  demoTrainings         DemoTraining[]
+  auditLogs             AuditLog[]
+
+  @@index([email])
+  @@index([username])
+}
+
+model Workstation {
+  id                    String             @id @default(cuid())
+  name                  String             @unique
+  specs                 Json               // { cpu, gpu, ram }
+  status                WorkstationStatus  @default(AVAILABLE)
+  maxSessions           Int                @default(1)
+  timeoutMinutes        Int                @default(480) // 8 hours
+  checkpointIntervalEpochs Int             @default(5)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  deletedAt             DateTime?
+
+  bookings              Booking[]
+  trainingSessions      TrainingSession[]
+
+  @@index([status])
+}
+
+model Project {
+  id                    String    @id @default(cuid())
+  userId                String
+  projectName           String
+  framework             String
+  datasetSize           String
+  estimatedHours        Int
+  requirementsFilePath  String?
+  checkpointPath        String
+  demoCompleted         Boolean   @default(false)
+  demoCompletedAt       DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  deletedAt             DateTime?
+
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trainingSessions      TrainingSession[]
+  demoTrainings         DemoTraining[]
+
+  @@index([userId])
+  @@unique([userId, projectName])
+}
+
+model Booking {
+  id                    String        @id @default(cuid())
+  userId                String
+  workstationId         String
+  status                BookingStatus @default(QUEUED)
+  position              Int?
+  estimatedWaitMinutes  Int?
+  sessionStart          DateTime?
+  sessionEnd            DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workstation           Workstation   @relation(fields: [workstationId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([userId])
+  @@index([workstationId])
+}
+
+model TrainingSession {
+  id                    String        @id @default(cuid())
+  projectId             String
+  workstationId         String
+  userId                String
+  startTime             DateTime      @default(now())
+  endTime               DateTime?
+  epochsCompleted       Int           @default(0)
+  checkpointsSaved      Int           @default(0)
+  resourceUsage         Json?
+  status                SessionStatus @default(ACTIVE)
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  project               Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workstation           Workstation   @relation(fields: [workstationId], references: [id], onDelete: Cascade)
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  checkpoints           Checkpoint[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Checkpoint {
+  id                    String          @id @default(cuid())
+  trainingSessionId     String
+  epochNumber           Int
+  filePath              String
+  fileSize              BigInt?
+  validationStatus      String          @default("pending")
+  createdAt             DateTime        @default(now())
+
+  trainingSession       TrainingSession @relation(fields: [trainingSessionId], references: [id], onDelete: Cascade)
+
+  @@index([trainingSessionId])
+}
+
+model DemoTraining {
+  id                    String    @id @default(cuid())
+  userId                String
+  projectId             String
+  status                String    @default("pending")
+  epochsCompleted       Int       @default(0)
+  startTime             DateTime?
+  completionTime        DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project               Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([projectId])
+}
+
+model AuditLog {
+  id                    String    @id @default(cuid())
+  userId                String?
+  action                String
+  entityType            String?
+  entityId              String?
+  details               Json?
+  ipAddress             String?
+  userAgent             String?
+  createdAt             DateTime  @default(now())
+
+  user                  User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
